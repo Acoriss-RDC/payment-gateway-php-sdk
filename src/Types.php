@@ -28,7 +28,7 @@ final class Types
      * Service/product item
      * @phpstan-type ServiceItem array{name:string,price:int|float,description?:string,quantity?:int}
      *
-     * Payment session request payload. Amounts are in currency units (5000 is 5,000 USD).
+     * Payment session request payload, in redirect mode (default). Amounts are in currency units (5000 is 5,000 USD).
      * transactionId is unique and at most 50 characters. The URLs must be public.
      * @phpstan-type PaymentSessionRequest array{
      *   amount:int|float,
@@ -44,16 +44,39 @@ final class Types
      *   ...
      * }
      *
+     * Who to charge in direct mode. phoneNumber is DR Congo only, e.g. "+243812345678". providerId
+     * comes from getProviders(): IDs can change, never hardcode or store them.
+     * @phpstan-type MobileMoney array{phoneNumber:string,providerId:string}
+     *
+     * Direct session request payload: the mobile money prompt is sent to the customer's phone.
+     * @phpstan-type DirectSessionRequest array{
+     *   mode:'direct',
+     *   mobileMoney:MobileMoney,
+     *   amount:int|float,
+     *   currency:string,
+     *   customer:CustomerInfo,
+     *   description?:string,
+     *   callbackUrl:string,
+     *   cancelUrl?:string,
+     *   successUrl?:string,
+     *   transactionId:string,
+     *   serviceId?: string,
+     *   services?:list<ServiceItem>,
+     *   ...
+     * }
+     *
      * Customer information in API responses
      * @phpstan-type PaymentCustomer array{email:string|null,name:string|null,phone:string|null}
      *
-     * Payment session API response
+     * Payment session API response. In direct mode, checkoutUrl is null and status is set.
      * @phpstan-type PaymentSessionResponse array{
      *   id:string,
+     *   mode?:'redirect'|'direct',
+     *   status?:string,
      *   amount:int|float,
      *   currency:string,
      *   description:string|null,
-     *   checkoutUrl:string,
+     *   checkoutUrl:string|null,
      *   customer:PaymentCustomer,
      *   createdAt:string,
      *   serviceId:string|null
@@ -71,10 +94,11 @@ final class Types
      *   createdAt:string
      * }
      *
-     * Payment retrieval API response. status is usually P, S or C; other gateway codes are
-     * passed through: treat them as not paid.
+     * Payment retrieval API response. status is usually P, S or C, or F for a refused
+     * direct payment. Other gateway codes are passed through: treat them as not paid.
      * @phpstan-type RetrievePaymentResponse array{
      *   id:string,
+     *   mode?:'redirect'|'direct',
      *   amount:int|float,
      *   currency:string,
      *   description:string|null,

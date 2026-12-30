@@ -309,4 +309,70 @@ class ClientTest extends TestCase
         $this->assertSame('application/json', $request->getHeaderLine('Content-Type'));
         $this->assertSame('acoriss-payment-gateway-php/' . Client::VERSION, $request->getHeaderLine('User-Agent'));
     }
+
+    /** @return array<string, mixed> */
+    private function directPayload(): array
+    {
+        return [
+          'mode' => 'direct',
+          'mobileMoney' => ['phoneNumber' => '+243812345678', 'providerId' => 'p1'],
+          'amount' => 10,
+          'currency' => 'USD',
+          'customer' => ['email' => 'test@example.com', 'name' => 'Test User'],
+          'callbackUrl' => 'https://example.com/callback',
+          'transactionId' => 'order_1',
+        ];
+    }
+
+    public function testGetProvidersSendsSignedRequest(): void
+    {
+        $providers = [['providerId' => 'p1', 'providerName' => 'M-Pesa', 'country' => 'CD', 'image' => null]];
+        $mock = new MockHandler([new Response(200, [], (string) json_encode($providers))]);
+        $http = new GuzzleClient(['handler' => HandlerStack::create($mock), 'base_uri' => 'https://example.com/api/v1/']);
+        $client = new Client(['apiKey' => self::API_KEY, 'apiSecret' => self::API_SECRET, 'httpClient' => $http]);
+
+        $this->assertSame($providers, $client->getProviders());
+        $request = $mock->getLastRequest();
+        $this->assertNotNull($request);
+        $this->assertSame('/api/v1/providers', $request->getUri()->getPath());
+        $this->assertSame(hash_hmac('sha256', 'providers', self::API_SECRET), $request->getHeaderLine('X-SIGNATURE'));
+    }
+
+    public function testGetProvidersNeedsASignature(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        (new Client(['apiKey' => self::API_KEY]))->getProviders();
+    }
+
+    public function testCreateDirectSession(): void
+    {
+        $body = json_encode(['id' => 's1', 'mode' => 'direct', 'status' => 'P', 'checkoutUrl' => null]);
+        $session = $this->makeClientWithResponses([new Response(200, [], (string) $body)])
+            ->createSession($this->directPayload());
+
+        $this->assertNull($session['checkoutUrl']);
+        $this->assertSame('P', $session['status']);
+    }
+
+    public function testRefusedDirectSessionExposesItsId(): void
+    {
+        $body = json_encode([['message' => 'Mobile money request refused', 'sessionId' => 's1']]);
+
+        try {
+            $this->makeClientWithResponses([new Response(502, [], (string) $body)])
+                ->createSession($this->directPayload());
+            $this->fail('Expected an APIException');
+        } catch (APIException $e) {
+            $this->assertSame(502, $e->getStatus());
+            $this->assertSame([['message' => 'Mobile money request refused', 'sessionId' => 's1']], $e->getData());
+        }
+    }
+
+    public function testDirectSessionsWaitLongerUnlessTimeoutIsSet(): void
+    {
+        $directTimeout = new \ReflectionProperty(Client::class, 'directTimeout');
+
+        $this->assertSame(60.0, $directTimeout->getValue(new Client(['apiKey' => self::API_KEY])));
+        $this->assertNull($directTimeout->getValue(new Client(['apiKey' => self::API_KEY, 'timeout' => 5.0])));
+    }
 }
