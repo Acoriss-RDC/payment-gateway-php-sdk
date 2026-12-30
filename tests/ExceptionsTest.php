@@ -23,4 +23,35 @@ class ExceptionsTest extends TestCase
         $this->assertSame(['code' => 'NOT_FOUND'], $e->getData());
         $this->assertSame(['x-request-id' => ['123']], $e->getHeaders());
     }
+
+    /**
+     * @dataProvider errorBodies
+     */
+    public function testMessageFromBody(mixed $body, ?string $expected): void
+    {
+        $this->assertSame($expected, APIException::messageFromBody($body));
+    }
+
+    /**
+     * @return list<array{mixed, ?string}>
+     */
+    public static function errorBodies(): array
+    {
+        return [
+            [['error' => 'Too Many Requests', 'message' => 'Rate limit exceeded.'], 'Rate limit exceeded.'],
+            [[['message' => 'Session not found']], 'Session not found'],
+            [
+                [
+                    ['path' => ['amount'], 'message' => 'Too small'],
+                    ['path' => ['services', 0, 'name'], 'message' => 'Required'],
+                ],
+                'amount: Too small; services.0.name: Required',
+            ],
+            [[], null],
+            [['unexpected'], null],
+            [['message' => null], null],
+            ['<html>Bad gateway</html>', null],
+            [null, null],
+        ];
+    }
 }

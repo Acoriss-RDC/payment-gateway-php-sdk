@@ -198,7 +198,7 @@ class Client
             $json = json_decode($raw, true);
             $data = $json ?? $raw;
         }
-        $message = is_array($data) && isset($data['message']) ? $data['message'] : $e->getMessage();
+        $message = APIException::messageFromBody($data) ?? $e->getMessage();
 
         throw new APIException($message ?: 'Request failed', $status, $data, $headers, $e);
     }

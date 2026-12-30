@@ -242,4 +242,12 @@ class ClientTest extends TestCase
             throw $e; // rethrow to satisfy expectException
         }
     }
+
+    public function testErrorsReturnedAsListKeepTheirMessage(): void
+    {
+        $client = $this->makeClientWithResponses([new Response(404, [], '[{"message":"Session not found"}]')]);
+        $this->expectException(APIException::class);
+        $this->expectExceptionMessageMatches('/^Session not found$/');
+        $client->getPayment('unknown');
+    }
 }
