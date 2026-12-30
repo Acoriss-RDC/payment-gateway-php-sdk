@@ -19,6 +19,8 @@ use Psr\Log\NullLogger;
  */
 class Client
 {
+    public const VERSION = '0.1.4';
+    private const USER_AGENT = 'acoriss-payment-gateway-php/' . self::VERSION;
     private const BASE_URLS = [
       'sandbox' => 'https://sandbox.checkout.rdcard.net/api/v1/',
       'live' => 'https://checkout.rdcard.net/api/v1/',
@@ -47,9 +49,6 @@ class Client
         $httpOptions = [
           'base_uri' => rtrim($baseUrl, '/') . '/', // without the slash, Guzzle drops the last path segment
           'timeout' => $config['timeout'] ?? 15.0,
-          'headers' => [
-            'Content-Type' => 'application/json',
-          ],
         ];
 
         if (isset($config['verify'])) {
@@ -95,6 +94,8 @@ class Client
             $response = $this->http->post('sessions', [
               'body' => $rawBody,
               'headers' => [
+                'Content-Type' => 'application/json',
+                'User-Agent' => self::USER_AGENT,
                 'X-API-KEY' => $this->apiKey,
                 'X-SIGNATURE' => $signature,
               ],
@@ -132,6 +133,7 @@ class Client
         try {
             $response = $this->http->get('sessions/' . rawurlencode($paymentId), [
               'headers' => [
+                'User-Agent' => self::USER_AGENT,
                 'X-API-KEY' => $this->apiKey,
                 'X-SIGNATURE' => $signature,
               ],

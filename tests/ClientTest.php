@@ -295,4 +295,18 @@ class ClientTest extends TestCase
         $this->assertStringContainsString('Webhook signature verification', $logger->output);
         $this->assertStringNotContainsString(hash_hmac('sha256', '{}', self::API_SECRET), $logger->output);
     }
+
+    public function testRequestHeadersWithCustomHttpClient(): void
+    {
+        $mock = new MockHandler([new Response(200, [], '{"id":"cs_1"}')]);
+        $http = new GuzzleClient(['handler' => HandlerStack::create($mock), 'base_uri' => 'https://example.com/api/v1/']);
+        $client = new Client(['apiKey' => self::API_KEY, 'apiSecret' => self::API_SECRET, 'httpClient' => $http]);
+        $client->createSession(['amount' => 1]);
+
+        $request = $mock->getLastRequest();
+        $this->assertNotNull($request);
+        $this->assertSame('https://example.com/api/v1/sessions', (string) $request->getUri());
+        $this->assertSame('application/json', $request->getHeaderLine('Content-Type'));
+        $this->assertSame('acoriss-payment-gateway-php/' . Client::VERSION, $request->getHeaderLine('User-Agent'));
+    }
 }
