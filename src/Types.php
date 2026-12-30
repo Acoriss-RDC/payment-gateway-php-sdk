@@ -19,7 +19,6 @@ final class Types
      *   timeout?:float,
      *   httpClient?:\GuzzleHttp\Client,
      *   logger?:\Psr\Log\LoggerInterface,
-     *   retries?:int,
      *   verify?:bool|string
      * }
      *
@@ -27,33 +26,37 @@ final class Types
      * @phpstan-type CustomerInfo array{email:string,name:string,phone?:string}
      *
      * Service/product item
-     * @phpstan-type ServiceItem array{name:string,price:int,description?:string,quantity?:int}
+     * @phpstan-type ServiceItem array{name:string,price:int|float,description?:string,quantity?:int}
      *
-     * Payment session request payload
+     * Payment session request payload. Amounts are in currency units (5000 is 5,000 USD).
+     * transactionId is unique and at most 50 characters. The URLs must be public.
      * @phpstan-type PaymentSessionRequest array{
-     *   amount:int,
+     *   amount:int|float,
      *   currency:string,
      *   customer:CustomerInfo,
      *   description?:string,
-     *   callbackUrl?:string,
-     *   cancelUrl?:string,
-     *   successUrl?:string,
-     *   transactionId?:string,
+     *   callbackUrl:string,
+     *   cancelUrl:string,
+     *   successUrl:string,
+     *   transactionId:string,
      *   serviceId?: string,
      *   services?:list<ServiceItem>,
      *   ...
      * }
      *
+     * Customer information in API responses
+     * @phpstan-type PaymentCustomer array{email:string|null,name:string|null,phone:string|null}
+     *
      * Payment session API response
      * @phpstan-type PaymentSessionResponse array{
      *   id:string,
-     *   amount:int,
+     *   amount:int|float,
      *   currency:string,
-     *   description?:string,
+     *   description:string|null,
      *   checkoutUrl:string,
-     *   customer:CustomerInfo,
+     *   customer:PaymentCustomer,
      *   createdAt:string,
-     *   serviceId?: string,
+     *   serviceId:string|null
      * }
      *
      * Payment service from API
@@ -61,26 +64,27 @@ final class Types
      *   id:string,
      *   name:string,
      *   description:string|null,
-     *   quantity:int,
-     *   price:int,
+     *   quantity:int|null,
+     *   price:int|float|null,
      *   currency:string|null,
      *   sessionId:string,
      *   createdAt:string
      * }
      *
-     * Payment retrieval API response
+     * Payment retrieval API response. status is usually P, S or C; other gateway codes are
+     * passed through: treat them as not paid.
      * @phpstan-type RetrievePaymentResponse array{
      *   id:string,
-     *   amount:int,
+     *   amount:int|float,
      *   currency:string,
      *   description:string|null,
      *   transactionId:string,
-     *   customer:array{email:string|null,phone:string|null},
+     *   customer:PaymentCustomer,
      *   createdAt:string,
      *   expired:bool,
      *   services:list<PaymentService>,
-     *   status:string
-     *   serviceId?: string,
+     *   status:string,
+     *   serviceId:string|null
      * }
      */
 }

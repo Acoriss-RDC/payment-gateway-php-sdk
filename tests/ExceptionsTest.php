@@ -23,4 +23,43 @@ class ExceptionsTest extends TestCase
         $this->assertSame(['code' => 'NOT_FOUND'], $e->getData());
         $this->assertSame(['x-request-id' => ['123']], $e->getHeaders());
     }
+
+    /**
+     * @dataProvider errorBodies
+     */
+    public function testMessageFromBody(mixed $body, ?string $expected): void
+    {
+        $this->assertSame($expected, APIException::messageFromBody($body));
+    }
+
+    /**
+     * @return list<array{mixed, ?string}>
+     */
+    public static function errorBodies(): array
+    {
+        return [
+            [['error' => 'Too Many Requests', 'message' => 'Rate limit exceeded.'], 'Rate limit exceeded.'],
+            [[['message' => 'Session not found']], 'Session not found'],
+            [
+                [
+                    ['path' => ['amount'], 'message' => 'Too small'],
+                    ['path' => ['services', 0, 'name'], 'message' => 'Required'],
+                ],
+                'amount: Too small; services.0.name: Required',
+            ],
+            [[], null],
+            [['unexpected'], null],
+            [['message' => null], null],
+            ['<html>Bad gateway</html>', null],
+            [null, null],
+        ];
+    }
+
+    public function testRetryAfter(): void
+    {
+        $this->assertSame(30, (new APIException('', 429, null, ['Retry-After' => ['30']]))->getRetryAfter());
+        $this->assertSame(5, (new APIException('', 429, null, ['retry-after' => ['5']]))->getRetryAfter());
+        $this->assertNull((new APIException('', 429, null, ['Retry-After' => ['soon']]))->getRetryAfter());
+        $this->assertNull((new APIException(''))->getRetryAfter());
+    }
 }

@@ -19,6 +19,8 @@ use Psr\Log\NullLogger;
  */
 class Client
 {
+    public const VERSION = '0.2.0';
+    private const USER_AGENT = 'acoriss-payment-gateway-php/' . self::VERSION;
     private const BASE_URLS = [
       'sandbox' => 'https://sandbox.checkout.rdcard.net/api/v1/',
       'live' => 'https://checkout.rdcard.net/api/v1/',
@@ -30,23 +32,23 @@ class Client
     private readonly LoggerInterface $logger;
 
     /**
-     * @param array{apiKey:string,apiSecret?:string,environment?:string,baseUrl?:string,signer?:SignerInterface,timeout?:float,httpClient?:GuzzleClient,logger?:LoggerInterface,retries?:int,verify?:bool|string} $config
-     * @throws \InvalidArgumentException if apiKey is missing
+     * @param array{apiKey:string,apiSecret?:string,environment?:string,baseUrl?:string,signer?:SignerInterface,timeout?:float,httpClient?:GuzzleClient,logger?:LoggerInterface,verify?:bool|string} $config
+     * @throws \InvalidArgumentException if apiKey is missing or environment is unknown
      */
     public function __construct(array $config)
     {
         $environment = $config['environment'] ?? 'sandbox';
-        $baseUrl = $config['baseUrl'] ?? self::BASE_URLS[$environment] ?? self::BASE_URLS['sandbox'];
-        $this->apiKey = $config['apiKey'];
+        $baseUrl = $config['baseUrl'] ?? self::BASE_URLS[$environment] ?? null;
+        if (!$baseUrl) {
+            throw new \InvalidArgumentException("Unknown environment '{$environment}'. Use 'sandbox' or 'live'.");
+        }
+        $this->apiKey = $config['apiKey'] ?? throw new \InvalidArgumentException('apiKey is required.');
         $this->signer = $config['signer'] ?? (isset($config['apiSecret']) ? new HmacSha256Signer($config['apiSecret']) : null);
         $this->logger = $config['logger'] ?? new NullLogger();
 
         $httpOptions = [
-          'base_uri' => $baseUrl,
+          'base_uri' => rtrim($baseUrl, '/') . '/', // without the slash, Guzzle drops the last path segment
           'timeout' => $config['timeout'] ?? 15.0,
-          'headers' => [
-            'Content-Type' => 'application/json',
-          ],
         ];
 
         if (isset($config['verify'])) {
@@ -92,6 +94,8 @@ class Client
             $response = $this->http->post('sessions', [
               'body' => $rawBody,
               'headers' => [
+                'Content-Type' => 'application/json',
+                'User-Agent' => self::USER_AGENT,
                 'X-API-KEY' => $this->apiKey,
                 'X-SIGNATURE' => $signature,
               ],
@@ -129,6 +133,7 @@ class Client
         try {
             $response = $this->http->get('sessions/' . rawurlencode($paymentId), [
               'headers' => [
+                'User-Agent' => self::USER_AGENT,
                 'X-API-KEY' => $this->apiKey,
                 'X-SIGNATURE' => $signature,
               ],
@@ -146,6 +151,9 @@ class Client
     /**
      * Verify webhook signature
      *
+     * @deprecated 0.2.0 The platform does not sign webhooks, so this rejects every real one.
+     *             Confirm the payment with getPayment() instead.
+     *
      * @param string $payload The raw webhook payload
      * @param string $signature The signature from webhook headers
      * @return bool True if signature is valid
@@ -162,7 +170,7 @@ class Client
         $expectedSignature = $this->signer->sign($payload);
         $isValid = hash_equals($expectedSignature, $signature);
 
-        $this->logger->debug('Webhook signature verification', ['valid' => $isValid, 'expected' => $expectedSignature, 'received' => $signature]);
+        $this->logger->debug('Webhook signature verification', ['valid' => $isValid]);
 
         return $isValid;
     }
@@ -198,7 +206,7 @@ class Client
             $json = json_decode($raw, true);
             $data = $json ?? $raw;
         }
-        $message = is_array($data) && isset($data['message']) ? $data['message'] : $e->getMessage();
+        $message = APIException::messageFromBody($data) ?? $e->getMessage();
 
         throw new APIException($message ?: 'Request failed', $status, $data, $headers, $e);
     }

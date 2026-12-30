@@ -242,4 +242,71 @@ class ClientTest extends TestCase
             throw $e; // rethrow to satisfy expectException
         }
     }
+
+    public function testErrorsReturnedAsListKeepTheirMessage(): void
+    {
+        $client = $this->makeClientWithResponses([new Response(404, [], '[{"message":"Session not found"}]')]);
+        $this->expectException(APIException::class);
+        $this->expectExceptionMessageMatches('/^Session not found$/');
+        $client->getPayment('unknown');
+    }
+
+    public function testUnknownEnvironmentThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Unknown environment 'production'");
+        new Client(['apiKey' => self::API_KEY, 'environment' => 'production']);
+    }
+
+    public function testMissingApiKeyThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        // @phpstan-ignore-next-line argument.type (missing on purpose)
+        new Client(['apiSecret' => self::API_SECRET]);
+    }
+
+    /**
+     * @testWith ["https://custom.example.com/api/v1"]
+     *           ["https://custom.example.com/api/v1/"]
+     */
+    public function testBaseUrlWithOrWithoutTrailingSlash(string $baseUrl): void
+    {
+        $client = new Client(['apiKey' => self::API_KEY, 'baseUrl' => $baseUrl]);
+        $http = (new \ReflectionProperty(Client::class, 'http'))->getValue($client);
+        $this->assertInstanceOf(GuzzleClient::class, $http);
+        $config = (new \ReflectionProperty(GuzzleClient::class, 'config'))->getValue($http);
+        $this->assertIsArray($config);
+        $this->assertSame('https://custom.example.com/api/v1/', (string) $config['base_uri']);
+    }
+
+    public function testWebhookVerificationDoesNotLogSignatures(): void
+    {
+        $logger = new class () extends \Psr\Log\AbstractLogger {
+            public string $output = '';
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->output .= $message . json_encode($context);
+            }
+        };
+        $client = new Client(['apiKey' => self::API_KEY, 'apiSecret' => self::API_SECRET, 'logger' => $logger]);
+
+        $this->assertFalse($client->verifyWebhookSignature('{}', 'wrong'));
+        $this->assertStringContainsString('Webhook signature verification', $logger->output);
+        $this->assertStringNotContainsString(hash_hmac('sha256', '{}', self::API_SECRET), $logger->output);
+    }
+
+    public function testRequestHeadersWithCustomHttpClient(): void
+    {
+        $mock = new MockHandler([new Response(200, [], '{"id":"cs_1"}')]);
+        $http = new GuzzleClient(['handler' => HandlerStack::create($mock), 'base_uri' => 'https://example.com/api/v1/']);
+        $client = new Client(['apiKey' => self::API_KEY, 'apiSecret' => self::API_SECRET, 'httpClient' => $http]);
+        $client->createSession(['amount' => 1]);
+
+        $request = $mock->getLastRequest();
+        $this->assertNotNull($request);
+        $this->assertSame('https://example.com/api/v1/sessions', (string) $request->getUri());
+        $this->assertSame('application/json', $request->getHeaderLine('Content-Type'));
+        $this->assertSame('acoriss-payment-gateway-php/' . Client::VERSION, $request->getHeaderLine('User-Agent'));
+    }
 }
