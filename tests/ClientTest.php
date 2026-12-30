@@ -250,4 +250,18 @@ class ClientTest extends TestCase
         $this->expectExceptionMessageMatches('/^Session not found$/');
         $client->getPayment('unknown');
     }
+
+    public function testUnknownEnvironmentThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Unknown environment 'production'");
+        new Client(['apiKey' => self::API_KEY, 'environment' => 'production']);
+    }
+
+    public function testMissingApiKeyThrows(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        // @phpstan-ignore-next-line argument.type (missing on purpose)
+        new Client(['apiSecret' => self::API_SECRET]);
+    }
 }

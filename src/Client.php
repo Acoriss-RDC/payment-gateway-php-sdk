@@ -31,13 +31,16 @@ class Client
 
     /**
      * @param array{apiKey:string,apiSecret?:string,environment?:string,baseUrl?:string,signer?:SignerInterface,timeout?:float,httpClient?:GuzzleClient,logger?:LoggerInterface,retries?:int,verify?:bool|string} $config
-     * @throws \InvalidArgumentException if apiKey is missing
+     * @throws \InvalidArgumentException if apiKey is missing or environment is unknown
      */
     public function __construct(array $config)
     {
         $environment = $config['environment'] ?? 'sandbox';
-        $baseUrl = $config['baseUrl'] ?? self::BASE_URLS[$environment] ?? self::BASE_URLS['sandbox'];
-        $this->apiKey = $config['apiKey'];
+        $baseUrl = $config['baseUrl'] ?? self::BASE_URLS[$environment] ?? null;
+        if (!$baseUrl) {
+            throw new \InvalidArgumentException("Unknown environment '{$environment}'. Use 'sandbox' or 'live'.");
+        }
+        $this->apiKey = $config['apiKey'] ?? throw new \InvalidArgumentException('apiKey is required.');
         $this->signer = $config['signer'] ?? (isset($config['apiSecret']) ? new HmacSha256Signer($config['apiSecret']) : null);
         $this->logger = $config['logger'] ?? new NullLogger();
 
