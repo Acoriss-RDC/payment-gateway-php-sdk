@@ -54,4 +54,12 @@ class ExceptionsTest extends TestCase
             [null, null],
         ];
     }
+
+    public function testRetryAfter(): void
+    {
+        $this->assertSame(30, (new APIException('', 429, null, ['Retry-After' => ['30']]))->getRetryAfter());
+        $this->assertSame(5, (new APIException('', 429, null, ['retry-after' => ['5']]))->getRetryAfter());
+        $this->assertNull((new APIException('', 429, null, ['Retry-After' => ['soon']]))->getRetryAfter());
+        $this->assertNull((new APIException(''))->getRetryAfter());
+    }
 }

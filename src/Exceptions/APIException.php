@@ -57,6 +57,20 @@ class APIException extends \RuntimeException
     }
 
     /**
+     * Seconds to wait before retrying, from the Retry-After header (sent with 429).
+     */
+    public function getRetryAfter(): ?int
+    {
+        foreach ($this->headers ?? [] as $name => $values) {
+            if (strtolower($name) === 'retry-after' && ctype_digit($values[0] ?? '')) {
+                return (int) $values[0];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @return array<string, list<string>>|null
      */
     public function getHeaders(): ?array
