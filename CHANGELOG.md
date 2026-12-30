@@ -5,6 +5,32 @@ All notable changes to the Acoriss Payment Gateway PHP SDK will be documented in
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-30
+
+### Added
+- `APIException::getRetryAfter()`: seconds to wait, from the `Retry-After` header
+- Requests identify the SDK and its version in the `User-Agent` header
+
+### Changed
+- An unknown `environment` throws `InvalidArgumentException` instead of silently using the sandbox
+- A missing `apiKey` throws `InvalidArgumentException`, as documented
+- Array shapes match the API: required fields, decimal amounts, nullable fields and `customer.name`
+
+### Deprecated
+- `verifyWebhookSignature()`: the platform does not sign webhooks. Confirm payments with `getPayment()`
+
+### Removed
+- The documented `retries` option, which never had any effect
+
+### Fixed
+- Errors returned as a list show the API's message and the field at fault
+- `baseUrl` works without a trailing slash
+- JSON requests always send their `Content-Type`, including with a custom `httpClient`
+- Documentation: amounts are in currency units, not cents
+
+### Security
+- Webhook signatures are no longer written to the logs
+
 ## [0.1.4] - 2025-12-16
 
 ### Added

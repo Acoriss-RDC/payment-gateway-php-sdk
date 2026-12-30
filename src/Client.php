@@ -19,7 +19,7 @@ use Psr\Log\NullLogger;
  */
 class Client
 {
-    public const VERSION = '0.1.4';
+    public const VERSION = '0.2.0';
     private const USER_AGENT = 'acoriss-payment-gateway-php/' . self::VERSION;
     private const BASE_URLS = [
       'sandbox' => 'https://sandbox.checkout.rdcard.net/api/v1/',
