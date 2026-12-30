@@ -32,7 +32,7 @@ class Client
     private readonly LoggerInterface $logger;
 
     /**
-     * @param array{apiKey:string,apiSecret?:string,environment?:string,baseUrl?:string,signer?:SignerInterface,timeout?:float,httpClient?:GuzzleClient,logger?:LoggerInterface,retries?:int,verify?:bool|string} $config
+     * @param array{apiKey:string,apiSecret?:string,environment?:string,baseUrl?:string,signer?:SignerInterface,timeout?:float,httpClient?:GuzzleClient,logger?:LoggerInterface,verify?:bool|string} $config
      * @throws \InvalidArgumentException if apiKey is missing or environment is unknown
      */
     public function __construct(array $config)
