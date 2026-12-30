@@ -16,20 +16,25 @@ use Psr\Log\NullLogger;
  *
  * createSession signs the raw JSON body.
  * getPayment signs the payment ID string.
+ * getProviders signs the string "providers".
  */
 class Client
 {
-    public const VERSION = '0.2.0';
+    public const VERSION = '0.3.0';
     private const USER_AGENT = 'acoriss-payment-gateway-php/' . self::VERSION;
     private const BASE_URLS = [
       'sandbox' => 'https://sandbox.checkout.rdcard.net/api/v1/',
       'live' => 'https://checkout.rdcard.net/api/v1/',
     ];
 
+    private const DEFAULT_TIMEOUT = 15.0;
+    private const DIRECT_TIMEOUT = 60.0; // a direct session makes several gateway calls before it answers
+
     private readonly string $apiKey;
     private readonly ?SignerInterface $signer;
     private readonly GuzzleClient $http;
     private readonly LoggerInterface $logger;
+    private readonly ?float $directTimeout;
 
     /**
      * @param array{apiKey:string,apiSecret?:string,environment?:string,baseUrl?:string,signer?:SignerInterface,timeout?:float,httpClient?:GuzzleClient,logger?:LoggerInterface,verify?:bool|string} $config
@@ -48,8 +53,11 @@ class Client
 
         $httpOptions = [
           'base_uri' => rtrim($baseUrl, '/') . '/', // without the slash, Guzzle drops the last path segment
-          'timeout' => $config['timeout'] ?? 15.0,
+          'timeout' => $config['timeout'] ?? self::DEFAULT_TIMEOUT,
         ];
+
+        // An explicit timeout, or a custom client's own, always wins
+        $this->directTimeout = isset($config['timeout']) || isset($config['httpClient']) ? null : self::DIRECT_TIMEOUT;
 
         if (isset($config['verify'])) {
             $httpOptions['verify'] = $config['verify'];
@@ -66,7 +74,10 @@ class Client
     /**
      * Create a new payment session
      *
-     * @param array<string, mixed> $payload Payment session request shape (see README or Types::PaymentSessionRequest)
+     * With 'mode' => 'direct', the mobile money prompt is sent to the customer's phone and
+     * there is no checkout page: checkoutUrl is null.
+     *
+     * @param array<string, mixed> $payload Payment session request shape (see README, Types::PaymentSessionRequest or Types::DirectSessionRequest)
      * @param array{signatureOverride?:string} $opts
      * @return array<string, mixed> Decoded JSON payment session response (Types::PaymentSessionResponse)
      * @throws \InvalidArgumentException if payload cannot be JSON encoded
@@ -91,7 +102,9 @@ class Client
         $this->logger->debug('Creating payment session', ['amount' => $payload['amount'] ?? null]);
 
         try {
+            $isDirect = ($payload['mode'] ?? null) === 'direct';
             $response = $this->http->post('sessions', [
+              ...($isDirect && $this->directTimeout !== null ? ['timeout' => $this->directTimeout] : []),
               'body' => $rawBody,
               'headers' => [
                 'Content-Type' => 'application/json',
@@ -144,6 +157,42 @@ class Client
             return $result;
         } catch (GuzzleException $e) {
             $this->logger->error('Failed to retrieve payment', ['paymentId' => $paymentId, 'exception' => $e->getMessage()]);
+            $this->rethrowApiException($e);
+        }
+    }
+
+    /**
+     * List the mobile money operators available now, for direct sessions
+     *
+     * Provider IDs can change: call this each time, never hardcode or store them.
+     *
+     * @param array{signatureOverride?:string} $opts
+     * @return list<array{providerId:string,providerName:string,country:string,image:string|null}>
+     * @throws \RuntimeException if no signature method is available
+     * @throws APIException on API errors or network failures
+     */
+    public function getProviders(array $opts = []): array
+    {
+        $signature = $opts['signatureOverride'] ?? ($this->signer?->sign('providers'));
+        if (!$signature) {
+            $this->logger->error('No signature available for getProviders');
+
+            throw new \RuntimeException('No signature available. Provide apiSecret at client init, a custom signer, or pass signatureOverride.');
+        }
+
+        try {
+            $response = $this->http->get('providers', [
+              'headers' => [
+                'User-Agent' => self::USER_AGENT,
+                'X-API-KEY' => $this->apiKey,
+                'X-SIGNATURE' => $signature,
+              ],
+            ]);
+
+            /** @var list<array{providerId:string,providerName:string,country:string,image:string|null}> */
+            return $this->decodeJson($response);
+        } catch (GuzzleException $e) {
+            $this->logger->error('Failed to list providers', ['exception' => $e->getMessage()]);
             $this->rethrowApiException($e);
         }
     }
