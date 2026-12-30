@@ -1,6 +1,6 @@
 # Acoriss Payment Gateway PHP SDK
 
-[![CI Status](https://github.com/acoriss/payment-gateway-php-sdk/workflows/CI/badge.svg)](https://github.com/acoriss/payment-gateway-php-sdk/actions)
+[![CI Status](https://github.com/Acoriss-RDC/payment-gateway-php-sdk/workflows/CI/badge.svg)](https://github.com/Acoriss-RDC/payment-gateway-php-sdk/actions)
 [![PHP Version](https://img.shields.io/badge/php-%3E%3D8.1-blue.svg)](https://php.net)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
@@ -8,18 +8,13 @@ A PHP SDK for interacting with the Acoriss Payment Gateway API. Mirrors the func
 
 ## Installation
 
-Require via Composer (after publishing to Packagist or using VCS repo):
+Require via Composer:
 
 ```bash
 composer require acoriss/payment-gateway
 ```
 
-For local development inside this monorepo:
-
-```bash
-cd sdks/php
-composer install
-```
+For local development, run `composer install` in this repository.
 
 ## Quick Start
 
@@ -33,21 +28,27 @@ $client = new Client([
 ]);
 
 $session = $client->createSession([
-    'amount' => 5000,
+    'amount' => 5000, // 5,000 USD, not cents
     'currency' => 'USD',
     'customer' => [
         'email' => 'john@example.com',
         'name' => 'John Doe'
     ],
     'description' => 'Order #1234',
-    'serviceId' => 'service_123' // Optional: specify a service
+    'transactionId' => 'order_1234', // unique for each session
+    'callbackUrl' => 'https://example.com/api/callback',
+    'cancelUrl' => 'https://example.com/cancel',
+    'successUrl' => 'https://example.com/success',
+    'serviceId' => 'your-service-id', // Optional: categorize the payment
 ]);
 
 echo $session['checkoutUrl'];
 
 $payment = $client->getPayment($session['id']);
-print_r($payment);
+echo $payment['status']; // 'P' pending, 'S' succeeded, 'C' canceled
 ```
+
+`transactionId` and the three URLs are required by the API. The URLs must be public: `localhost` and private addresses are rejected. The gateway's status is passed through as is, so handle unknown values as not paid.
 
 ## Configuration Options
 
@@ -70,22 +71,19 @@ print_r($payment);
 - `getPayment` signs only the payment ID string.
 - Provide either `apiSecret`, a custom `SignerInterface`, or pass `signatureOverride` per call.
 
-### Webhook Verification
+### Webhooks
 
-Verify webhook signatures to ensure authenticity:
+Webhooks are not signed. When you receive one, confirm the payment before fulfilling the order:
 
 ```php
-$payload = file_get_contents('php://input');
-$signature = $_SERVER['HTTP_X_SIGNATURE'] ?? '';
+$payment = $client->getPayment($sessionId);
 
-if ($client->verifyWebhookSignature($payload, $signature)) {
-    $data = json_decode($payload, true);
-    // Process webhook
-} else {
-    http_response_code(401);
-    echo 'Invalid signature';
+if ($payment['status'] === 'S') {
+    // Paid: fulfil the order for $payment['transactionId']
 }
 ```
+
+`verifyWebhookSignature()` is deprecated: it rejects every webhook the platform sends.
 
 ### PSR-3 Logging
 
@@ -120,8 +118,11 @@ try {
 } catch (\Acoriss\PaymentGateway\Exceptions\APIException $e) {
     echo $e->getMessage();
     var_dump($e->getStatus(), $e->getData(), $e->getHeaders());
+    var_dump($e->getRetryAfter()); // seconds, on 429 responses
 }
 ```
+
+The message includes the field at fault, for example `amount: Too small`.
 
 ## Development
 
