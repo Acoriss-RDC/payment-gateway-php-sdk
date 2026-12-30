@@ -264,4 +264,18 @@ class ClientTest extends TestCase
         // @phpstan-ignore-next-line argument.type (missing on purpose)
         new Client(['apiSecret' => self::API_SECRET]);
     }
+
+    /**
+     * @testWith ["https://custom.example.com/api/v1"]
+     *           ["https://custom.example.com/api/v1/"]
+     */
+    public function testBaseUrlWithOrWithoutTrailingSlash(string $baseUrl): void
+    {
+        $client = new Client(['apiKey' => self::API_KEY, 'baseUrl' => $baseUrl]);
+        $http = (new \ReflectionProperty(Client::class, 'http'))->getValue($client);
+        $this->assertInstanceOf(GuzzleClient::class, $http);
+        $config = (new \ReflectionProperty(GuzzleClient::class, 'config'))->getValue($http);
+        $this->assertIsArray($config);
+        $this->assertSame('https://custom.example.com/api/v1/', (string) $config['base_uri']);
+    }
 }

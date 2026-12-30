@@ -45,7 +45,7 @@ class Client
         $this->logger = $config['logger'] ?? new NullLogger();
 
         $httpOptions = [
-          'base_uri' => $baseUrl,
+          'base_uri' => rtrim($baseUrl, '/') . '/', // without the slash, Guzzle drops the last path segment
           'timeout' => $config['timeout'] ?? 15.0,
           'headers' => [
             'Content-Type' => 'application/json',
