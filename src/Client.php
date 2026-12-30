@@ -149,6 +149,9 @@ class Client
     /**
      * Verify webhook signature
      *
+     * @deprecated 0.2.0 The platform does not sign webhooks, so this rejects every real one.
+     *             Confirm the payment with getPayment() instead.
+     *
      * @param string $payload The raw webhook payload
      * @param string $signature The signature from webhook headers
      * @return bool True if signature is valid
@@ -165,7 +168,7 @@ class Client
         $expectedSignature = $this->signer->sign($payload);
         $isValid = hash_equals($expectedSignature, $signature);
 
-        $this->logger->debug('Webhook signature verification', ['valid' => $isValid, 'expected' => $expectedSignature, 'received' => $signature]);
+        $this->logger->debug('Webhook signature verification', ['valid' => $isValid]);
 
         return $isValid;
     }

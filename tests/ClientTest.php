@@ -278,4 +278,21 @@ class ClientTest extends TestCase
         $this->assertIsArray($config);
         $this->assertSame('https://custom.example.com/api/v1/', (string) $config['base_uri']);
     }
+
+    public function testWebhookVerificationDoesNotLogSignatures(): void
+    {
+        $logger = new class () extends \Psr\Log\AbstractLogger {
+            public string $output = '';
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->output .= $message . json_encode($context);
+            }
+        };
+        $client = new Client(['apiKey' => self::API_KEY, 'apiSecret' => self::API_SECRET, 'logger' => $logger]);
+
+        $this->assertFalse($client->verifyWebhookSignature('{}', 'wrong'));
+        $this->assertStringContainsString('Webhook signature verification', $logger->output);
+        $this->assertStringNotContainsString(hash_hmac('sha256', '{}', self::API_SECRET), $logger->output);
+    }
 }
